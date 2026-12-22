@@ -14,6 +14,7 @@ import Settings from './Settings'
 import Cohorts from './Cohorts'
 import MemberQR from './MemberQR'
 import ServantPage from './ServantPage'
+import Scanner from './Scanner'
 import CohortSelect from './CohortSelect'
 import { cohortLabel } from './cohorts'
 import Programs from './Programs'
@@ -186,6 +187,7 @@ function Toast({ message, type, onClose }) {
 // ─── Navigation config ────────────────────────────────────────────────────────
 const NAV = [
   { key: 'dashboard',  label: 'لوحة التحكم', icon: 'chart',     path: '/dashboard', adminOnly: false },
+  { key: 'scanner',    label: 'السكانر',     icon: 'qr',        path: '/scanner',   adminOnly: false },
   { key: 'members',    label: 'المخدومين',  icon: 'users',     path: '/members', adminOnly: false },
   { key: 'cohorts',    label: 'الدفعات',    icon: 'users',     path: '/cohorts', adminOnly: false },
   { key: 'birthdays',  label: 'أعياد الميلاد', icon: 'calendar', path: '/birthdays', adminOnly: false },
@@ -459,6 +461,7 @@ export default function App() {
               <Route path="/cohorts"    element={<Cohorts cohorts={cohorts} reload={loadCohorts} isAdmin={isAdmin} showToast={showToast} Modal={Modal} />} />
               <Route path="/lectures"   element={<Lectures   cohorts={cohorts} user={user} lectures={lectures} reload={loadLectures} showToast={showToast} onGoToAttendance={goToAttendance} />} />
               <Route path="/attendance" element={<Attendance members={members} cohorts={cohorts} reloadMembers={async () => { await Promise.all([loadMembers(), loadCohorts()]) }} lectures={lectures} showToast={showToast} />} />
+              <Route path="/scanner"    element={<Scanner onRecorded={loadMembers} />} />
               <Route path="/trips"      element={<Trips trips={trips} reload={loadTrips} showToast={showToast} />} />
               <Route path="/trips/:id/reservations" element={<TripReservations showToast={showToast} Modal={Modal} Icon={Icon} />} />
               <Route path="/trips/:id/day-attendance" element={<TripDayAttendance showToast={showToast} Modal={Modal} Icon={Icon} />} />
