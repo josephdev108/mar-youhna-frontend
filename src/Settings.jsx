@@ -104,7 +104,7 @@ export default function Settings({ showToast }) {
               className="input-field"
               value={form.app_subtitle ?? ''}
               onChange={(e) => setForm((f) => ({ ...f, app_subtitle: e.target.value }))}
-              placeholder="مثال: للخريجين"
+              placeholder="اختياري"
             />
           </div>
 

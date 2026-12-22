@@ -2,13 +2,13 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import api from './api'
 
 const DEFAULTS = {
-  app_name: 'اجتماع ماريوحنا',
-  app_subtitle: 'للخريجين',
+  app_name: 'إعداد خدام',
+  app_subtitle: '',
   logo_url: null,
   color_primary: '#8b0000',
   color_primary_dark: '#6b0000',
   color_primary_darker: '#3d0000',
-  color_accent: '#c5a059',
+  color_accent: '#c9a043',
   color_accent_light: '#f5ecd4',
 }
 
