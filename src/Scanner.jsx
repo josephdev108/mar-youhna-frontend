@@ -5,6 +5,8 @@ import { YEAR_LABELS } from './cohorts'
 
 // The same code held in front of the camera is read many times a second.
 const REPEAT_AFTER_MS = 4000
+// Long enough to notice that a new code was read, even when the server is quick.
+const MIN_LOADING_MS = 700
 
 const TONES = {
   recorded: 'border-emerald-300 bg-emerald-50 text-emerald-800',
@@ -18,13 +20,18 @@ export default function Scanner({ onRecorded }) {
   const busy = useRef(false)
   const last = useRef({ code: '', at: 0 })
   const [result, setResult] = useState(null)
+  const [loading, setLoading] = useState(false)
   const [cameraError, setCameraError] = useState('')
   const [attempt, setAttempt] = useState(0)
 
   const send = useCallback(async (code, lectureId) => {
     busy.current = true
+    // Clear the previous name so two scans in a row can't be mistaken for one.
+    setResult(null)
+    setLoading(true)
+    const shown = new Promise((resolve) => setTimeout(resolve, MIN_LOADING_MS))
     try {
-      const { data } = await api.post('/attendance/scan', { code, lecture_id: lectureId })
+      const { data } = await api.post('/attendance/scan', { code, lecture_id: lectureId }).finally(() => shown)
       setResult({ ...data, code })
       if (data.status === 'recorded') {
         navigator.vibrate?.(120)
@@ -36,6 +43,8 @@ export default function Scanner({ onRecorded }) {
       // A failed request may be retried by showing the code again.
       if (!err.response) last.current = { code: '', at: 0 }
       busy.current = false
+    } finally {
+      setLoading(false)
     }
   }, [onRecorded])
 
@@ -87,7 +96,15 @@ export default function Scanner({ onRecorded }) {
 
   return (
     <div className="mx-auto max-w-md space-y-3 pb-10">
-      <div ref={frameRef} className="relative aspect-square overflow-hidden rounded-2xl bg-black" />
+      <div className="relative">
+        <div ref={frameRef} className="relative aspect-square overflow-hidden rounded-2xl bg-black" />
+        {loading && (
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 rounded-2xl bg-black/70 text-white">
+            <div className="h-14 w-14 animate-spin rounded-full border-4 border-white/30 border-t-white" />
+            <p className="text-sm font-bold">بيقرأ...</p>
+          </div>
+        )}
+      </div>
 
       {cameraError && (
         <div className="rounded-2xl border border-red-300 bg-red-50 p-4 text-center text-sm text-red-700">
@@ -96,7 +113,14 @@ export default function Scanner({ onRecorded }) {
         </div>
       )}
 
-      {!result && !cameraError && <p className="text-center text-sm text-slate-500">وجّه الكاميرا على QR المخدوم</p>}
+      {!result && !loading && !cameraError && <p className="text-center text-sm text-slate-500">وجّه الكاميرا على QR المخدوم</p>}
+
+      {loading && (
+        <div role="status" className="flex items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white p-4 text-sm font-bold text-slate-600">
+          <span className="h-4 w-4 animate-spin rounded-full border-2 border-slate-300 border-t-church-800" />
+          جاري التسجيل...
+        </div>
+      )}
 
       {result && (
         <div role="status" className={`rounded-2xl border p-4 text-center ${TONES[result.status]}`}>
