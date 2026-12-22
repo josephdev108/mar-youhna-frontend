@@ -289,10 +289,6 @@ export default function App() {
 
   if (!token) return <Login onLoggedIn={setToken} />
 
-  const avgAttendance = members.length
-    ? Math.round(members.reduce((s, m) => s + (m.present_count ?? 0), 0) / members.length)
-    : '—'
-
   return (
     <div className="flex h-screen overflow-hidden bg-slate-100">
       {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
@@ -314,9 +310,7 @@ export default function App() {
 
         {/* Stats */}
         <div className="space-y-2.5 border-b border-gold-500/20 p-4">
-          <SidebarStat icon="users"     label="إجمالي المخدومين"  value={members.length} />
-          <SidebarStat icon="book"      label="إجمالي المحاضرات" value={lectures.length} />
-          <SidebarStat icon="clipboard" label="متوسط الحضور"      value={avgAttendance} />
+          <MemberTotals members={members} cohorts={cohorts} />
         </div>
 
         {/* Navigation */}
@@ -407,9 +401,7 @@ export default function App() {
 
             {/* Stats */}
             <div className="space-y-2.5 border-b border-white/10 p-4">
-              <SidebarStat icon="users"     label="إجمالي المخدومين"  value={members.length} />
-              <SidebarStat icon="book"      label="إجمالي المحاضرات" value={lectures.length} />
-              <SidebarStat icon="clipboard" label="متوسط الحضور"      value={avgAttendance} />
+              <MemberTotals members={members} cohorts={cohorts} />
             </div>
 
             {/* Nav items */}
@@ -481,6 +473,18 @@ export default function App() {
 }
 
 // ─── Sidebar Stat ─────────────────────────────────────────────────────────────
+// All members, then how many are in each cohort.
+function MemberTotals({ members, cohorts }) {
+  return (
+    <>
+      <SidebarStat icon="users" label="إجمالي المخدومين" value={members.length} />
+      {cohorts.map((c) => (
+        <SidebarStat key={c.id} icon="users" label={c.name} value={members.filter((m) => m.cohort_id === c.id).length} />
+      ))}
+    </>
+  )
+}
+
 function SidebarStat({ icon, label, value }) {
   return (
     <div className="flex items-center justify-between text-sm">
@@ -1494,6 +1498,20 @@ function Lectures({ cohorts, user, lectures, reload, showToast, onGoToAttendance
     }).catch(() => {})
   }, [user])
 
+  const downloadSheet = async (lecture) => {
+    try {
+      const { data } = await api.get(`/export/lectures/${lecture.id}/attendance`, { responseType: 'blob' })
+      const url = URL.createObjectURL(data)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `حضور ${lecture.title.replace(/[\\/:*?"<>|]/g, ' ')} ${lecture.date}.xlsx`
+      a.click()
+      setTimeout(() => URL.revokeObjectURL(url), 1000)
+    } catch {
+      showToast('تعذر تنزيل الملف', 'error')
+    }
+  }
+
   const openAdd = () => { setTitle(''); setDate(''); setGroup({ cohort_id: '', cohort_year: '' }); setShowAddModal(true) }
   const openEdit = (l) => { setTitle(l.title); setDate(l.date); setGroup({ cohort_id: String(l.cohort_id ?? ''), cohort_year: String(l.cohort_year ?? '') }); setEditingLecture(l) }
 
@@ -1652,11 +1670,11 @@ function Lectures({ cohorts, user, lectures, reload, showToast, onGoToAttendance
         ) : (
           <div className="divide-y divide-slate-50">
             {shown.map((l) => (
-              <div key={l.id} className="flex items-center gap-2 px-4 py-3.5 transition-colors hover:bg-slate-50">
+              <div key={l.id} className="flex flex-wrap items-center justify-end gap-2 px-4 py-3.5 transition-colors hover:bg-slate-50">
                 {/* Clickable main area → attendance */}
                 <button
                   onClick={() => onGoToAttendance(l.id)}
-                  className="flex flex-1 items-center gap-3 text-right"
+                  className="flex w-full items-center gap-3 text-right sm:w-auto sm:flex-1"
                   title="انتقل لتسجيل الحضور"
                 >
                   <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gold-100 text-church-800">
@@ -1671,6 +1689,16 @@ function Lectures({ cohorts, user, lectures, reload, showToast, onGoToAttendance
                     {Icon.clipboard('w-3.5 h-3.5')}
                     <span>الحضور</span>
                   </span>
+                </button>
+
+                <button
+                  onClick={() => downloadSheet(l)}
+                  title="تنزيل الحضور والغياب Excel"
+                  aria-label="تنزيل Excel"
+                  className="flex h-8 shrink-0 items-center gap-1 rounded-lg bg-emerald-50 px-2 text-xs font-bold text-emerald-700 transition-colors hover:bg-emerald-100"
+                >
+                  {Icon.download('w-3.5 h-3.5')}
+                  <span>Excel</span>
                 </button>
 
                 {/* Edit */}
