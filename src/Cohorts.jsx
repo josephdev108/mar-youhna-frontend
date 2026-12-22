@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import api from './api'
 import { YEAR_LABELS } from './cohorts'
 
-const EMPTY = { name: '', patron_saint: '', start_date: '' }
+const EMPTY = { name: '', number: '', patron_saint: '', priest_name: '', start_date: '' }
 const FIELD = 'w-full rounded-xl border border-slate-200 p-2.5 text-sm focus:border-gold-400 focus:outline-none focus:ring-2 focus:ring-gold-100'
 
 export default function Cohorts({ cohorts, reload, isAdmin, showToast, Modal }) {
@@ -16,7 +16,13 @@ export default function Cohorts({ cohorts, reload, isAdmin, showToast, Modal }) 
 
   const open = (cohort) => {
     setForm(cohort.id
-      ? { name: cohort.name, patron_saint: cohort.patron_saint ?? '', start_date: cohort.start_date ?? '' }
+      ? {
+          name: cohort.name,
+          number: cohort.number ?? '',
+          patron_saint: cohort.patron_saint ?? '',
+          priest_name: cohort.priest_name ?? '',
+          start_date: cohort.start_date ?? '',
+        }
       : EMPTY)
     setImage(null)
     setEditing(cohort)
@@ -62,6 +68,14 @@ export default function Cohorts({ cohorts, reload, isAdmin, showToast, Modal }) 
               <input className={`${FIELD} mt-1`} value={form.name} onChange={set('name')} required />
             </label>
             <label className="block text-xs font-medium text-slate-500">
+              رقم الدفعة *
+              <input type="number" min="1" inputMode="numeric" className={`${FIELD} mt-1`} value={form.number} onChange={set('number')} required />
+            </label>
+            <label className="block text-xs font-medium text-slate-500">
+              الأب الكاهن المسؤول
+              <input className={`${FIELD} mt-1`} value={form.priest_name} onChange={set('priest_name')} />
+            </label>
+            <label className="block text-xs font-medium text-slate-500">
               الشفيع
               <input className={`${FIELD} mt-1`} value={form.patron_saint} onChange={set('patron_saint')} />
             </label>
@@ -100,6 +114,8 @@ export default function Cohorts({ cohorts, reload, isAdmin, showToast, Modal }) 
                   : <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-xl bg-church-50 text-2xl font-bold text-church-800">{c.name.charAt(0)}</div>}
                 <div className="min-w-0 flex-1">
                   <h2 className="truncate font-bold text-slate-800">{c.name}</h2>
+                  {c.number && <p className="text-xs font-bold text-church-800">دفعة رقم {c.number}</p>}
+                  {c.priest_name && <p className="truncate text-xs text-slate-500">الكاهن المسؤول: {c.priest_name}</p>}
                   {c.patron_saint && <p className="truncate text-xs text-slate-500">الشفيع: {c.patron_saint}</p>}
                   <p className="text-xs text-slate-400">بدأت {c.start_date}</p>
                 </div>

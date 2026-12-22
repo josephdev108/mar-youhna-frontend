@@ -1340,7 +1340,12 @@ function MemberProfile({ cohorts }) {
             {member.name.charAt(0)}
           </div>
           <div>
-            <h1 className="text-xl font-bold">{member.name}</h1>
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-xl font-bold">{member.name}</h1>
+              {cohortLabel(cohorts, member) && (
+                <span className="rounded-full bg-gold-500 px-3 py-1 text-xs font-bold text-white">{cohortLabel(cohorts, member)}</span>
+              )}
+            </div>
             <p className="mt-1 font-mono text-sm text-gold-100">{member.phone}</p>
             {member.batch && <span className="mt-2 inline-block rounded-full bg-white/20 px-3 py-0.5 text-xs">تخرج {member.batch}</span>}
           </div>
