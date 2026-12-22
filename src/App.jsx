@@ -592,7 +592,7 @@ function Members({ members, cohorts, reload, showToast }) {
   const hasFilters = !!(batchFilter || absenceFilter || birthDateFrom || birthDateTo)
 
   const exportCSV = () => {
-    const cols = ['الاسم', 'الموبايل', 'دفعة الإعداد', 'دفعة التخرج', 'الخادم المسؤول', 'الكنيسة', 'أب الاعتراف', 'العنوان', 'تاريخ الميلاد', 'حضر', 'غاب']
+    const cols = ['الاسم', 'الموبايل', 'دفعة الإعداد', 'دفعة التخرج', 'الخادم المسؤول', 'الكنيسة', 'أب الاعتراف', 'العنوان', 'تاريخ الميلاد', 'حضر', 'غاب', 'إجمالي المحاضرات']
     const rows = filtered.map((m) => [
       m.name,
       m.phone ?? '',
@@ -605,6 +605,7 @@ function Members({ members, cohorts, reload, showToast }) {
       m.birth_date ?? '',
       m.present_count ?? 0,
       m.absence_count ?? 0,
+      m.lectures_total ?? 0,
     ])
     const csv = [cols, ...rows]
       .map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(','))
@@ -1147,7 +1148,7 @@ function Members({ members, cohorts, reload, showToast }) {
             {/* ── Mobile: card list ── */}
             <div className="sm:hidden divide-y divide-slate-100">
               {paginated.map((m) => {
-                const total     = (m.present_count ?? 0) + (m.absence_count ?? 0)
+                const total     = m.lectures_total ?? 0
                 const rate      = total > 0 ? Math.round(((m.present_count ?? 0) / total) * 100) : 0
                 const rateColor = rate >= 75 ? 'bg-emerald-500' : rate >= 50 ? 'bg-amber-400' : 'bg-red-400'
                 return (
@@ -1158,7 +1159,6 @@ function Members({ members, cohorts, reload, showToast }) {
                       </div>
                       <div className="min-w-0 flex-1">
                         <button type="button" onClick={() => navigate(`/members/${m.id}`)} className="truncate text-right font-medium text-slate-800 hover:text-church-800">{m.name}</button>
-                        <p className="font-mono text-xs text-slate-400">{m.phone ?? '—'}</p>
                         <p className="truncate text-xs text-slate-500">الخادم: {m.servant_name ?? '—'}</p>
                       </div>
                       <div className="flex shrink-0 gap-1">
@@ -1183,7 +1183,7 @@ function Members({ members, cohorts, reload, showToast }) {
                         <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-200">
                           <div className={`h-full rounded-full ${rateColor}`} style={{ width: `${rate}%` }} />
                         </div>
-                        <span className="text-xs font-medium text-slate-500">{rate}%</span>
+                        <span className="whitespace-nowrap text-xs font-medium text-slate-500">{rate}% ({m.present_count ?? 0} من {total})</span>
                       </div>
                     </div>
                   </div>
@@ -1197,7 +1197,6 @@ function Members({ members, cohorts, reload, showToast }) {
                 <thead className="bg-slate-50 text-xs text-slate-500">
                   <tr>
                     <th className="px-5 py-3 text-right font-medium">المخدوم</th>
-                    <th className="px-5 py-3 text-right font-medium">الموبايل</th>
                     <th className="px-5 py-3 text-right font-medium">الخادم المسؤول</th>
                     <th className="px-5 py-3 text-center font-medium">حضر</th>
                     <th className="px-5 py-3 text-center font-medium">غاب</th>
@@ -1207,7 +1206,7 @@ function Members({ members, cohorts, reload, showToast }) {
                 </thead>
                 <tbody className="divide-y divide-slate-50">
                   {paginated.map((m) => {
-                    const total     = (m.present_count ?? 0) + (m.absence_count ?? 0)
+                    const total     = m.lectures_total ?? 0
                     const rate      = total > 0 ? Math.round(((m.present_count ?? 0) / total) * 100) : 0
                     const rateColor = rate >= 75 ? 'bg-emerald-500' : rate >= 50 ? 'bg-amber-400' : 'bg-red-400'
                     return (
@@ -1220,7 +1219,6 @@ function Members({ members, cohorts, reload, showToast }) {
                             <button type="button" onClick={() => navigate(`/members/${m.id}`)} className="font-medium text-slate-800 hover:text-church-800">{m.name}</button>
                           </div>
                         </td>
-                        <td className="px-5 py-3.5 font-mono text-sm text-slate-500">{m.phone ?? '—'}</td>
                         <td className="px-5 py-3.5 text-sm text-slate-600">{m.servant_name ?? '—'}</td>
                         <td className="px-5 py-3.5 text-center">
                           <span className="inline-flex items-center justify-center rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-bold text-emerald-700">{m.present_count ?? 0}</span>
@@ -1234,6 +1232,7 @@ function Members({ members, cohorts, reload, showToast }) {
                               <div className={`h-full rounded-full ${rateColor}`} style={{ width: `${rate}%` }} />
                             </div>
                             <span className="w-8 text-right text-xs font-medium text-slate-600">{rate}%</span>
+                            <span className="whitespace-nowrap text-xs text-slate-400">({m.present_count ?? 0} من {total})</span>
                           </div>
                         </td>
                         <td className="px-3 py-3.5">
@@ -1467,7 +1466,7 @@ function MemberProfile({ cohorts }) {
 
       {!month && (
         <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50 p-4 text-center text-sm text-slate-500">
-          إجمالي الحضور الكلي: {member.present_count ?? 0} حضر · {member.absence_count ?? 0} غاب
+          حضور دفعته وسنته الحالية: {member.present_count ?? 0} حضر · {member.absence_count ?? 0} غاب
         </div>
       )}
 
