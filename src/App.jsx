@@ -12,6 +12,8 @@ import BrandLogo from './BrandLogo'
 import { useBranding } from './BrandingContext'
 import Settings from './Settings'
 import Cohorts from './Cohorts'
+import MemberQR from './MemberQR'
+import ServantPage from './ServantPage'
 import CohortSelect from './CohortSelect'
 import { cohortLabel } from './cohorts'
 import Programs from './Programs'
@@ -88,6 +90,11 @@ const Icon = {
   arrowLeft: (cls) => (
     <svg className={cls} fill="none" stroke="currentColor" viewBox="0 0 24 24">
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+    </svg>
+  ),
+  qr: (cls) => (
+    <svg className={cls} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 18h2v2h-2zM18 14h2M14 18v2" />
     </svg>
   ),
   eye: (cls) => (
@@ -246,7 +253,7 @@ export default function App() {
     setMembers(await fetchAllPaginated('/members', params))
   }, [])
   const loadCohorts  = useCallback(async () => setCohorts((await api.get('/cohorts')).data.data), [])
-  const loadLectures = useCallback(async () => setLectures((await api.get('/lectures?per_page=100')).data.data), [])
+  const loadLectures = useCallback(async () => setLectures(await fetchAllPaginated('/lectures')), [])
   const loadTrips    = useCallback(async () => setTrips((await api.get('/trips?per_page=100')).data.data), [])
   const loadServants = useCallback(async () => setServants((await api.get('/servants?per_page=100')).data.data ?? []), [])
   const loadProfile  = useCallback(async () => {
@@ -457,7 +464,8 @@ export default function App() {
               <Route path="/trips/:id/day-attendance" element={<TripDayAttendance showToast={showToast} Modal={Modal} Icon={Icon} />} />
               <Route path="/visitations" element={<VisitationSessions showToast={showToast} Modal={Modal} Icon={Icon} />} />
               <Route path="/visitations/:id" element={<VisitationSessionDetail showToast={showToast} Modal={Modal} Icon={Icon} />} />
-              <Route path="/servants"   element={<Servants servants={servants} reload={loadServants} showToast={showToast} />} />
+              <Route path="/servants"   element={<Servants servants={servants} members={members} reload={async () => { await Promise.all([loadServants(), loadMembers()]) }} showToast={showToast} />} />
+              <Route path="/servants/:id" element={<ServantPage servants={servants} members={members} cohorts={cohorts} reload={loadMembers} showToast={showToast} Modal={Modal} />} />
               <Route path="/settings"   element={<Settings showToast={showToast} />} />
               <Route path="*"           element={<Navigate to="/dashboard" replace />} />
             </Routes>
@@ -546,6 +554,7 @@ function Members({ members, cohorts, reload, showToast }) {
   const [showModal, setShowModal]   = useState(false)
   const [editingMember, setEditingMember]   = useState(null)
   const [deletingMemberId, setDeletingMemberId] = useState(null)
+  const [qrMember, setQrMember] = useState(null)
   const [showFilters, setShowFilters] = useState(false)
   const [batchFilter, setBatchFilter]       = useState('')
   const [absenceFilter, setAbsenceFilter]   = useState('')
@@ -583,12 +592,13 @@ function Members({ members, cohorts, reload, showToast }) {
   const hasFilters = !!(batchFilter || absenceFilter || birthDateFrom || birthDateTo)
 
   const exportCSV = () => {
-    const cols = ['الاسم', 'الموبايل', 'دفعة الإعداد', 'دفعة التخرج', 'الكنيسة', 'أب الاعتراف', 'العنوان', 'تاريخ الميلاد', 'حضر', 'غاب']
+    const cols = ['الاسم', 'الموبايل', 'دفعة الإعداد', 'دفعة التخرج', 'الخادم المسؤول', 'الكنيسة', 'أب الاعتراف', 'العنوان', 'تاريخ الميلاد', 'حضر', 'غاب']
     const rows = filtered.map((m) => [
       m.name,
       m.phone ?? '',
       cohortLabel(cohorts, m),
       m.batch ?? '',
+      m.servant_name ?? '',
       m.church ?? '',
       m.confession_father ?? '',
       m.address ?? '',
@@ -1149,10 +1159,14 @@ function Members({ members, cohorts, reload, showToast }) {
                       <div className="min-w-0 flex-1">
                         <button type="button" onClick={() => navigate(`/members/${m.id}`)} className="truncate text-right font-medium text-slate-800 hover:text-church-800">{m.name}</button>
                         <p className="font-mono text-xs text-slate-400">{m.phone ?? '—'}</p>
+                        <p className="truncate text-xs text-slate-500">الخادم: {m.servant_name ?? '—'}</p>
                       </div>
                       <div className="flex shrink-0 gap-1">
                         <button onClick={() => navigate(`/members/${m.id}`)} className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 active:bg-church-50 active:text-church-800">
                           {Icon.eye('w-4 h-4')}
+                        </button>
+                        <button onClick={() => setQrMember(m)} aria-label="QR" className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 active:bg-church-50 active:text-church-800">
+                          {Icon.qr('w-4 h-4')}
                         </button>
                         <button onClick={() => openEdit(m)} className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 active:bg-amber-50 active:text-amber-600">
                           {Icon.pencil('w-4 h-4')}
@@ -1184,6 +1198,7 @@ function Members({ members, cohorts, reload, showToast }) {
                   <tr>
                     <th className="px-5 py-3 text-right font-medium">المخدوم</th>
                     <th className="px-5 py-3 text-right font-medium">الموبايل</th>
+                    <th className="px-5 py-3 text-right font-medium">الخادم المسؤول</th>
                     <th className="px-5 py-3 text-center font-medium">حضر</th>
                     <th className="px-5 py-3 text-center font-medium">غاب</th>
                     <th className="px-5 py-3 text-center font-medium">نسبة الحضور</th>
@@ -1206,6 +1221,7 @@ function Members({ members, cohorts, reload, showToast }) {
                           </div>
                         </td>
                         <td className="px-5 py-3.5 font-mono text-sm text-slate-500">{m.phone ?? '—'}</td>
+                        <td className="px-5 py-3.5 text-sm text-slate-600">{m.servant_name ?? '—'}</td>
                         <td className="px-5 py-3.5 text-center">
                           <span className="inline-flex items-center justify-center rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-bold text-emerald-700">{m.present_count ?? 0}</span>
                         </td>
@@ -1223,6 +1239,7 @@ function Members({ members, cohorts, reload, showToast }) {
                         <td className="px-3 py-3.5">
                           <div className="flex items-center justify-center gap-1">
                             <button onClick={() => navigate(`/members/${m.id}`)} title="الملف الشخصي" className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-church-50 hover:text-church-800">{Icon.eye('w-3.5 h-3.5')}</button>
+                            <button onClick={() => setQrMember(m)} title="QR" className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-church-50 hover:text-church-800">{Icon.qr('w-3.5 h-3.5')}</button>
                             <button onClick={() => openEdit(m)} title="تعديل" className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-amber-50 hover:text-amber-600">{Icon.pencil('w-3.5 h-3.5')}</button>
                             <button onClick={() => setDeletingMemberId(m.id)} title="حذف" className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-red-50 hover:text-red-600">{Icon.trash('w-3.5 h-3.5')}</button>
                           </div>
@@ -1267,6 +1284,11 @@ function Members({ members, cohorts, reload, showToast }) {
           </>
         )}
       </div>
+      {qrMember && (
+        <Modal title={qrMember.name} onClose={() => setQrMember(null)}>
+          <MemberQR member={qrMember} />
+        </Modal>
+      )}
     </div>
   )
 }
@@ -1322,6 +1344,7 @@ function MemberProfile({ cohorts }) {
     { label: 'تاريخ الميلاد', value: member.birth_date },
     { label: 'دفعة الإعداد', value: cohortLabel(cohorts, member) },
     { label: 'دفعة التخرج', value: member.batch },
+    { label: 'الخادم المسؤول', value: member.servant_name },
   ].filter((r) => r.value)
 
   return (
@@ -1350,6 +1373,11 @@ function MemberProfile({ cohorts }) {
             {member.batch && <span className="mt-2 inline-block rounded-full bg-white/20 px-3 py-0.5 text-xs">تخرج {member.batch}</span>}
           </div>
         </div>
+      </div>
+
+      <div className="rounded-2xl bg-white p-5 shadow-sm">
+        <h2 className="mb-3 text-center font-bold text-slate-800">QR كود المخدوم</h2>
+        <MemberQR member={member} />
       </div>
 
       <div className="rounded-2xl bg-white p-5 shadow-sm">
@@ -1485,6 +1513,16 @@ function Lectures({ cohorts, user, lectures, reload, showToast, onGoToAttendance
   const [group, setGroup]                 = useState({ cohort_id: '', cohort_year: '' })
   const [servants, setServants]           = useState([])
   const [loading, setLoading]             = useState(false)
+  const [params, setParams]               = useSearchParams()
+  const filter = { cohort_id: params.get('cohort') ?? '', cohort_year: params.get('year') ?? '' }
+  const setFilter = ({ cohort_id, cohort_year }) => {
+    const next = {}
+    if (cohort_id) next.cohort = cohort_id
+    if (cohort_year) next.year = cohort_year
+    setParams(next, { replace: true })
+  }
+  const shown = lectures.filter((l) => (!filter.cohort_id || String(l.cohort_id) === filter.cohort_id)
+    && (!filter.cohort_year || String(l.cohort_year) === filter.cohort_year))
 
   useEffect(() => {
     if (user?.type === 'servant') {
@@ -1635,25 +1673,27 @@ function Lectures({ cohorts, user, lectures, reload, showToast, onGoToAttendance
         </button>
       </div>
 
+      <CohortSelect cohorts={cohorts} value={filter} onChange={setFilter} emptyLabel="كل الدفعات" />
+
       {/* List */}
       <div className="overflow-hidden rounded-2xl bg-white shadow-sm">
         <div className="border-b border-slate-100 px-5 py-4">
           <h2 className="font-bold text-slate-700">
             قائمة المحاضرات
             <span className="mr-2 rounded-full bg-gold-100 px-2.5 py-0.5 text-xs font-medium text-church-800">
-              {lectures.length}
+              {shown.length}
             </span>
           </h2>
         </div>
 
-        {lectures.length === 0 ? (
+        {shown.length === 0 ? (
           <div className="py-16 text-center text-slate-400">
             <div className="mb-2 text-5xl">📚</div>
             <p className="text-sm">لا توجد محاضرات</p>
           </div>
         ) : (
           <div className="divide-y divide-slate-50">
-            {lectures.map((l) => (
+            {shown.map((l) => (
               <div key={l.id} className="flex items-center gap-2 px-4 py-3.5 transition-colors hover:bg-slate-50">
                 {/* Clickable main area → attendance */}
                 <button
@@ -1666,7 +1706,8 @@ function Lectures({ cohorts, user, lectures, reload, showToast, onGoToAttendance
                   </div>
                   <div className="flex-1 min-w-0">
                     <p className="font-medium text-slate-800 truncate">{l.title}</p>
-                    <p className="text-xs text-slate-400">{l.date}{l.cohort_id ? ` · ${cohortLabel(cohorts, l)}` : ''}</p>
+                    <p className="text-xs text-slate-400">{l.date}</p>
+                    <span className="mt-1 inline-block rounded-full bg-gold-100 px-2 py-0.5 text-xs font-bold text-church-800">{cohortLabel(cohorts, l) || 'بدون دفعة'}</span>
                   </div>
                   <span className="flex shrink-0 items-center gap-1 rounded-lg bg-church-50 px-2.5 py-1 text-xs font-medium text-church-800 hover:bg-gold-100 transition-colors">
                     {Icon.clipboard('w-3.5 h-3.5')}
@@ -2442,7 +2483,8 @@ function Trips({ trips, reload, showToast }) {
 }
 
 // ─── Servants (admin CRUD) ────────────────────────────────────────────────────
-function Servants({ servants, reload, showToast }) {
+function Servants({ servants, members, reload, showToast }) {
+  const navigate = useNavigate()
   const [showAddModal, setShowAddModal] = useState(false)
   const [editing, setEditing] = useState(null)
   const [deletingId, setDeletingId] = useState(null)
@@ -2563,12 +2605,13 @@ function Servants({ servants, reload, showToast }) {
                 <div className="flex items-center gap-3">
                   <div className="flex h-10 w-10 items-center justify-center rounded-full bg-violet-100 text-sm font-bold text-violet-600">{s.name.charAt(0)}</div>
                   <div>
-                    <p className="font-medium text-slate-800">{s.name}</p>
+                    <button type="button" onClick={() => navigate(`/servants/${s.id}`)} className="font-medium text-slate-800 hover:text-church-800">{s.name}</button>
                     <p className="text-xs text-slate-500">{s.email} · {s.phone}</p>
-                    <p className="text-xs text-slate-400">محاضرات: {s.lectures_count ?? 0}</p>
+                    <p className="text-xs text-slate-400">محاضرات: {s.lectures_count ?? 0} · مخدومين: {members.filter((m) => m.servant_id === s.id).length}</p>
                   </div>
                 </div>
                 <div className="flex gap-2">
+                  <button onClick={() => navigate(`/servants/${s.id}`)} className="rounded-lg bg-church-50 px-3 py-2 text-xs font-bold text-church-800">المخدومين</button>
                   <button onClick={() => openEdit(s)} className="rounded-lg bg-slate-100 px-3 py-2 text-xs font-bold text-slate-600">{Icon.pencil('w-4 h-4')}</button>
                   <button onClick={() => setDeletingId(s.id)} className="rounded-lg bg-red-50 px-3 py-2 text-xs font-bold text-red-600">{Icon.trash('w-4 h-4')}</button>
                 </div>
