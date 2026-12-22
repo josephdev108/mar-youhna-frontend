@@ -179,12 +179,12 @@ const NAV = [
   { key: 'members',    label: 'المخدومين',  icon: 'users',     path: '/members', adminOnly: false },
   { key: 'birthdays',  label: 'أعياد الميلاد', icon: 'calendar', path: '/birthdays', adminOnly: false },
   { key: 'servants',   label: 'الخدام',     icon: 'users',     path: '/servants', adminOnly: true },
-  { key: 'programs',   label: 'البرامج',   icon: 'program',   path: '/programs', adminOnly: false },
+  { key: 'programs',   label: 'البرامج',   icon: 'program',   path: '/programs', adminOnly: false, hidden: true },
   { key: 'lectures',   label: 'المحاضرات', icon: 'book',      path: '/lectures', adminOnly: false },
   { key: 'attendance', label: 'الحضور',    icon: 'clipboard', path: '/attendance', adminOnly: false },
-  { key: 'trips',      label: 'الرحلات',   icon: 'trip',      path: '/trips', adminOnly: false },
-  { key: 'visitations', label: 'الافتقاد', icon: 'home',      path: '/visitations', adminOnly: false },
-  { key: 'settings',    label: 'الإعدادات', icon: 'settings', path: '/settings', adminOnly: true },
+  { key: 'trips',      label: 'الرحلات',   icon: 'trip',      path: '/trips', adminOnly: false, hidden: true },
+  { key: 'visitations', label: 'الافتقاد', icon: 'home',      path: '/visitations', adminOnly: false, hidden: true },
+  { key: 'settings',    label: 'الإعدادات', icon: 'settings', path: '/settings', adminOnly: true, hidden: true },
 ]
 
 function currentMonthPeriod() {
@@ -221,7 +221,8 @@ export default function App() {
 
   const isAdmin = user?.type === 'administrator'
   const { branding } = useBranding()
-  const navItems = NAV.filter((item) => !item.adminOnly || isAdmin)
+  // Hidden items stay reachable by their address; they are only left out of the menus.
+  const navItems = NAV.filter((item) => !item.hidden && (!item.adminOnly || isAdmin))
   const navigate   = useNavigate()
   const location   = useLocation()
 
@@ -343,7 +344,7 @@ export default function App() {
               <div className="min-w-0">
                 <h1 className="truncate text-sm font-bold leading-tight text-white">{branding.app_name}</h1>
                 <p className="text-[10px] font-medium text-gold-200">
-                  {navItems.find((n) => location.pathname === n.path || location.pathname.startsWith(n.path + '/'))?.label ?? 'لوحة التحكم'}
+                  {NAV.find((n) => location.pathname === n.path || location.pathname.startsWith(n.path + '/'))?.label ?? 'لوحة التحكم'}
                 </p>
               </div>
             </div>
