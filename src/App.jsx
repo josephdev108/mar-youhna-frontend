@@ -1289,7 +1289,7 @@ function Members({ members, cohorts, reload, showToast }) {
       </div>
       {qrMember && (
         <Modal title={qrMember.name} onClose={() => setQrMember(null)}>
-          <MemberQR member={qrMember} />
+          <MemberQR member={qrMember} onCardChange={reload} showToast={showToast} />
         </Modal>
       )}
     </div>
@@ -1378,8 +1378,8 @@ function MemberProfile({ cohorts, showToast }) {
       </div>
 
       <div className="rounded-2xl bg-white p-5 shadow-sm">
-        <h2 className="mb-3 text-center font-bold text-slate-800">QR كود المخدوم</h2>
-        <MemberQR member={member} />
+        <h2 className="mb-3 text-center font-bold text-slate-800">QR والكارت</h2>
+        <MemberQR member={member} showToast={showToast} />
       </div>
 
       <div className="rounded-2xl bg-white p-5 shadow-sm">

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import QrScanner from 'qr-scanner'
 import api from './api'
+import CardReader from './CardReader'
 import { YEAR_LABELS } from './cohorts'
 
 // The same code held in front of the camera is read many times a second.
@@ -23,16 +24,25 @@ export default function Scanner({ onRecorded }) {
   const [loading, setLoading] = useState(false)
   const [cameraError, setCameraError] = useState('')
   const [attempt, setAttempt] = useState(0)
+  const [mode, setMode] = useState(() => (localStorage.getItem('scanMode') === 'card' ? 'card' : 'qr'))
 
-  const send = useCallback(async (code, lectureId) => {
+  const changeMode = (next) => {
+    localStorage.setItem('scanMode', next)
+    last.current = { code: '', at: 0 }
+    setResult(null)
+    setMode(next)
+  }
+
+  // `read` is what was scanned: { code } from a QR, or { card } from an NFC card.
+  const send = useCallback(async (read, lectureId) => {
     busy.current = true
     // Clear the previous name so two scans in a row can't be mistaken for one.
     setResult(null)
     setLoading(true)
     const shown = new Promise((resolve) => setTimeout(resolve, MIN_LOADING_MS))
     try {
-      const { data } = await api.post('/attendance/scan', { code, lecture_id: lectureId }).finally(() => shown)
-      setResult({ ...data, code })
+      const { data } = await api.post('/attendance/scan', { ...read, lecture_id: lectureId }).finally(() => shown)
+      setResult({ ...data, read })
       if (data.status === 'recorded') {
         navigator.vibrate?.(120)
         onRecorded?.()
@@ -51,9 +61,21 @@ export default function Scanner({ onRecorded }) {
   const sendRef = useRef(send)
   sendRef.current = send
 
+  const onValue = useCallback((kind, value) => {
+    const now = Date.now()
+    const same = value === last.current.code
+    if (busy.current || (same && now - last.current.at < REPEAT_AFTER_MS)) {
+      if (same) last.current.at = now
+      return
+    }
+    last.current = { code: value, at: now }
+    sendRef.current({ [kind]: value })
+  }, [])
+
   useEffect(() => {
     setCameraError('')
     busy.current = false
+    if (mode !== 'qr') return undefined
 
     // A video element per run: a scanner being torn down must not reset the
     // stream of the one that replaces it.
@@ -66,15 +88,7 @@ export default function Scanner({ onRecorded }) {
 
     const scanner = new QrScanner(
       video,
-      ({ data }) => {
-        const now = Date.now()
-        if (busy.current || (data === last.current.code && now - last.current.at < REPEAT_AFTER_MS)) {
-          if (data === last.current.code) last.current.at = now
-          return
-        }
-        last.current = { code: data, at: now }
-        sendRef.current(data)
-      },
+      ({ data }) => onValue('code', data),
       { preferredCamera: 'environment', returnDetailedScanResult: true, highlightScanRegion: true, maxScansPerSecond: 8 },
     )
 
@@ -90,13 +104,21 @@ export default function Scanner({ onRecorded }) {
       video.parentElement?.querySelectorAll('.scan-region-highlight').forEach((el) => el.remove())
       video.remove()
     }
-  }, [attempt])
+  }, [attempt, mode, onValue])
 
   const member = result?.member
 
   return (
     <div className="mx-auto max-w-md space-y-3 pb-10">
-      <div className="relative">
+      <div className="grid grid-cols-2 gap-1 rounded-2xl bg-slate-200 p-1">
+        {[['qr', 'QR'], ['card', 'كارت NFC']].map(([key, label]) => (
+          <button key={key} type="button" aria-pressed={mode === key} onClick={() => changeMode(key)} className={`rounded-xl py-2.5 text-sm font-bold ${mode === key ? 'bg-white text-church-800 shadow' : 'text-slate-500'}`}>{label}</button>
+        ))}
+      </div>
+
+      {mode === 'card' && <CardReader onRead={(card) => onValue('card', card)} />}
+
+      <div className={mode === 'qr' ? 'relative' : 'hidden'}>
         <div ref={frameRef} className="relative aspect-square overflow-hidden rounded-2xl bg-black" />
         {loading && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 rounded-2xl bg-black/70 text-white">
@@ -106,14 +128,14 @@ export default function Scanner({ onRecorded }) {
         )}
       </div>
 
-      {cameraError && (
+      {mode === 'qr' && cameraError && (
         <div className="rounded-2xl border border-red-300 bg-red-50 p-4 text-center text-sm text-red-700">
           <p>{cameraError}</p>
           <button type="button" onClick={() => setAttempt((n) => n + 1)} className="mt-3 rounded-xl bg-church-800 px-6 py-2 text-sm font-bold text-white">إعادة المحاولة</button>
         </div>
       )}
 
-      {!result && !loading && !cameraError && <p className="text-center text-sm text-slate-500">وجّه الكاميرا على QR المخدوم</p>}
+      {mode === 'qr' && !result && !loading && !cameraError && <p className="text-center text-sm text-slate-500">وجّه الكاميرا على QR المخدوم</p>}
 
       {loading && (
         <div role="status" className="flex items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white p-4 text-sm font-bold text-slate-600">
@@ -137,7 +159,7 @@ export default function Scanner({ onRecorded }) {
             <div className="mt-3 space-y-2">
               <p className="text-sm">فيه أكتر من محاضرة النهارده، اختار:</p>
               {result.lectures.map((l) => (
-                <button key={l.id} type="button" onClick={() => send(result.code, l.id)} className="block w-full rounded-xl bg-church-800 py-2.5 text-sm font-bold text-white">{l.title}</button>
+                <button key={l.id} type="button" onClick={() => send(result.read, l.id)} className="block w-full rounded-xl bg-church-800 py-2.5 text-sm font-bold text-white">{l.title}</button>
               ))}
             </div>
           )}
