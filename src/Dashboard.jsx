@@ -60,10 +60,29 @@ export default function Dashboard({ isAdmin, cohorts }) {
   if (failed) return <p className="py-20 text-center text-slate-500">تعذر تحميل لوحة التحكم</p>
   if (!data) return <p className="py-20 text-center text-slate-500">جاري تحميل لوحة التحكم...</p>
 
-  const { overview, by_group: groups, recent_lectures: lectures, servants, most_absent: mostAbsent } = data
+  const { overview, by_group: groups, recent_lectures: lectures, today, servants, most_absent: mostAbsent } = data
 
   return (
     <div className="space-y-4 pb-12">
+      <section className="rounded-2xl border-2 border-gold-400 bg-white p-4 shadow-sm">
+        <h2 className="mb-3 text-sm font-bold text-slate-800">حضور محاضرات النهارده</h2>
+        {today?.length ? (
+          <div className="space-y-3">
+            {today.map((l) => (
+              <RateRow
+                key={l.id}
+                title={l.title}
+                rate={l.rate}
+                sub={`${l.label} · حضر ${l.present} من ${l.members}`}
+                onClick={() => navigate(`/attendance?lecture=${l.id}`)}
+              />
+            ))}
+          </div>
+        ) : (
+          <p className="py-2 text-center text-sm text-slate-400">مفيش محاضرات النهارده</p>
+        )}
+      </section>
+
       <CohortSelect cohorts={cohorts} value={filter} onChange={setFilter} emptyLabel="كل الدفعات" />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
