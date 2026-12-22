@@ -71,3 +71,6 @@ body {
   #print-area { display: block; text-align: center; font-size: 18pt; font-weight: 700; }
   #print-area img { width: 70mm; height: 70mm; margin: 0 auto; }
 }
+
+/* Our own pull to refresh replaces the browser's in the installed app. */
+.installed-app, .installed-app body, .installed-app * { overscroll-behavior-y: contain; }
