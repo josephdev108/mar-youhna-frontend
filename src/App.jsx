@@ -191,7 +191,7 @@ const NAV = [
   { key: 'scanner',    label: 'السكانر',     icon: 'qr',        path: '/scanner',   adminOnly: false },
   { key: 'members',    label: 'المخدومين',  icon: 'users',     path: '/members', adminOnly: false },
   { key: 'cohorts',    label: 'الدفعات',    icon: 'users',     path: '/cohorts', adminOnly: false },
-  { key: 'birthdays',  label: 'أعياد الميلاد', icon: 'calendar', path: '/birthdays', adminOnly: false },
+  { key: 'birthdays',  label: 'أعياد الميلاد', icon: 'calendar', path: '/birthdays', adminOnly: false, hidden: true },
   { key: 'servants',   label: 'الخدام',     icon: 'users',     path: '/servants', adminOnly: true },
   { key: 'programs',   label: 'البرامج',   icon: 'program',   path: '/programs', adminOnly: false, hidden: true },
   { key: 'lectures',   label: 'المحاضرات', icon: 'book',      path: '/lectures', adminOnly: false },
@@ -891,24 +891,6 @@ function Members({ members, cohorts, reload, showToast }) {
           </button>
         </div>
         <div className="flex gap-2">
-          <button
-            onClick={() => setShowFilters((v) => !v)}
-            className={`flex flex-1 items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-sm font-bold transition-colors ${
-              hasFilters
-                ? 'border-gold-400 bg-church-50 text-church-800'
-                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 shadow-sm'
-            }`}
-          >
-            <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z" />
-            </svg>
-            <span>فلاتر</span>
-            {hasFilters && (
-              <span className="flex h-4 w-4 items-center justify-center rounded-full bg-church-800 text-[10px] font-bold text-white">
-                {[batchFilter, absenceFilter, birthDateFrom, birthDateTo].filter(Boolean).length}
-              </span>
-            )}
-          </button>
           <button
             onClick={() => setShowImport((v) => !v)}
             className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-bold text-slate-600 shadow-sm transition-colors hover:bg-slate-50"
