@@ -448,7 +448,7 @@ export default function App() {
           <div className={`mx-auto ${location.pathname === '/dashboard' || location.pathname.startsWith('/programs') ? 'max-w-6xl' : 'max-w-4xl'}`}>
             <Routes>
               <Route index element={<Navigate to="/dashboard" replace />} />
-              <Route path="/dashboard" element={<Dashboard isAdmin={isAdmin} />} />
+              <Route path="/dashboard" element={<Dashboard isAdmin={isAdmin} cohorts={cohorts} />} />
               <Route path="/members"    element={<Members    members={members}   cohorts={cohorts} reload={async () => { await Promise.all([loadMembers(), loadCohorts()]) }}  showToast={showToast} />} />
               <Route path="/members/:id" element={<MemberProfile cohorts={cohorts} showToast={showToast} />} />
               <Route path="/birthdays"  element={<Birthdays showToast={showToast} />} />
