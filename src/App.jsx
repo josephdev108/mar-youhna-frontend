@@ -13,6 +13,7 @@ import { useBranding } from './BrandingContext'
 import Settings from './Settings'
 import Cohorts from './Cohorts'
 import MemberQR from './MemberQR'
+import MemberNotes from './MemberNotes'
 import ServantPage from './ServantPage'
 import Scanner from './Scanner'
 import CohortSelect from './CohortSelect'
@@ -1296,7 +1297,7 @@ function Members({ members, cohorts, reload, showToast }) {
 }
 
 // ─── Member Profile ───────────────────────────────────────────────────────────
-function MemberProfile({ cohorts }) {
+function MemberProfile({ cohorts, showToast }) {
   const { id } = useParams()
   const navigate = useNavigate()
   const [month, setMonth] = useState('')
@@ -1336,7 +1337,6 @@ function MemberProfile({ cohorts }) {
   const member = profile.member.data ?? profile.member
   const summary = profile.summary
   const records = profile.attendance_records?.data ?? profile.attendance_records ?? []
-  const visitations = profile.visitations ?? []
 
   const detailRows = [
     { label: 'الموبايل', value: member.phone },
@@ -1407,6 +1407,8 @@ function MemberProfile({ cohorts }) {
         )}
       </div>
 
+      <MemberNotes memberId={id} showToast={showToast} />
+
       <div className="rounded-2xl bg-white p-5 shadow-sm">
         <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <h2 className="font-bold text-slate-800">سجل الحضور</h2>
@@ -1472,34 +1474,6 @@ function MemberProfile({ cohorts }) {
           حضور دفعته وسنته الحالية: {member.present_count ?? 0} حضر · {member.absence_count ?? 0} غاب
         </div>
       )}
-
-      <div className="rounded-2xl bg-white p-5 shadow-sm">
-        <h2 className="mb-4 font-bold text-slate-800">سجل الافتقاد</h2>
-        {visitations.length === 0 ? (
-          <p className="py-8 text-center text-sm text-slate-400">لا يوجد افتقاد مسجّل</p>
-        ) : (
-          <div className="divide-y divide-slate-100">
-            {visitations.map((v) => (
-              <div key={v.id} className="flex items-start justify-between gap-2 py-3.5">
-                <div>
-                  <p className="font-medium text-slate-800">{v.session_day}</p>
-                  <p className="mt-0.5 text-xs text-slate-500">
-                    {(v.servants ?? []).map((s) => s.name).join(' · ') || '—'}
-                  </p>
-                  {v.notes && <p className="mt-1 text-xs text-slate-600">{v.notes}</p>}
-                </div>
-                <span
-                  className={`shrink-0 rounded-full px-3 py-1 text-xs font-bold ${
-                    v.status === 'done' ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-600'
-                  }`}
-                >
-                  {v.status === 'done' ? 'تمت الزيارة' : 'غير موجود'}
-                </span>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
     </div>
   )
 }
