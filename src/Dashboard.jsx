@@ -142,7 +142,7 @@ export default function Dashboard({ isAdmin }) {
             />
           </div>
           <div>
-            <label className="mb-1 block text-[10px] font-bold text-slate-500">الدفعة</label>
+            <label className="mb-1 block text-[10px] font-bold text-slate-500">دفعة التخرج</label>
             <select
               value={batch}
               onChange={(e) => setBatch(e.target.value)}
@@ -329,7 +329,7 @@ export default function Dashboard({ isAdmin }) {
             </div>
             <div className="rounded-xl bg-slate-50 p-3 text-center">
               <p className="text-2xl font-bold text-slate-700">{members?.incomplete_data?.no_batch ?? 0}</p>
-              <p className="text-xs text-slate-600">بدون دفعة</p>
+              <p className="text-xs text-slate-600">بدون دفعة تخرج</p>
             </div>
             <div className="rounded-xl bg-emerald-50 p-3 text-center">
               <p className="text-2xl font-bold text-emerald-700">{members?.new_last_30_days ?? 0}</p>

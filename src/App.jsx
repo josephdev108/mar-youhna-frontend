@@ -11,6 +11,9 @@ import Dashboard from './Dashboard'
 import BrandLogo from './BrandLogo'
 import { useBranding } from './BrandingContext'
 import Settings from './Settings'
+import Cohorts from './Cohorts'
+import CohortSelect from './CohortSelect'
+import { cohortLabel } from './cohorts'
 import Programs from './Programs'
 import ProgramDetail from './ProgramDetail'
 import ProgramView from './ProgramView'
@@ -177,6 +180,7 @@ function Toast({ message, type, onClose }) {
 const NAV = [
   { key: 'dashboard',  label: 'لوحة التحكم', icon: 'chart',     path: '/dashboard', adminOnly: false },
   { key: 'members',    label: 'المخدومين',  icon: 'users',     path: '/members', adminOnly: false },
+  { key: 'cohorts',    label: 'الدفعات',    icon: 'users',     path: '/cohorts', adminOnly: false },
   { key: 'birthdays',  label: 'أعياد الميلاد', icon: 'calendar', path: '/birthdays', adminOnly: false },
   { key: 'servants',   label: 'الخدام',     icon: 'users',     path: '/servants', adminOnly: true },
   { key: 'programs',   label: 'البرامج',   icon: 'program',   path: '/programs', adminOnly: false, hidden: true },
@@ -213,6 +217,7 @@ export default function App() {
   const [token, setToken]     = useState(localStorage.getItem('token'))
   const [user, setUser]       = useState(null)
   const [members, setMembers] = useState([])
+  const [cohorts, setCohorts] = useState([])
   const [lectures, setLectures] = useState([])
   const [trips, setTrips]       = useState([])
   const [servants, setServants] = useState([])
@@ -240,6 +245,7 @@ export default function App() {
   const loadMembers  = useCallback(async (params = {}) => {
     setMembers(await fetchAllPaginated('/members', params))
   }, [])
+  const loadCohorts  = useCallback(async () => setCohorts((await api.get('/cohorts')).data.data), [])
   const loadLectures = useCallback(async () => setLectures((await api.get('/lectures?per_page=100')).data.data), [])
   const loadTrips    = useCallback(async () => setTrips((await api.get('/trips?per_page=100')).data.data), [])
   const loadServants = useCallback(async () => setServants((await api.get('/servants?per_page=100')).data.data ?? []), [])
@@ -253,7 +259,7 @@ export default function App() {
   useEffect(() => {
     if (!token) return
     loadProfile().then(() => {
-      Promise.all([loadMembers(), loadLectures(), loadTrips()])
+      Promise.all([loadMembers(), loadCohorts(), loadLectures(), loadTrips()])
     })
   }, [token])
 
@@ -436,15 +442,16 @@ export default function App() {
             <Routes>
               <Route index element={<Navigate to="/dashboard" replace />} />
               <Route path="/dashboard" element={<Dashboard isAdmin={isAdmin} />} />
-              <Route path="/members"    element={<Members    members={members}   reload={loadMembers}  showToast={showToast} />} />
-              <Route path="/members/:id" element={<MemberProfile showToast={showToast} />} />
+              <Route path="/members"    element={<Members    members={members}   cohorts={cohorts} reload={async () => { await Promise.all([loadMembers(), loadCohorts()]) }}  showToast={showToast} />} />
+              <Route path="/members/:id" element={<MemberProfile cohorts={cohorts} showToast={showToast} />} />
               <Route path="/birthdays"  element={<Birthdays showToast={showToast} />} />
               <Route path="/programs" element={<Programs showToast={showToast} Icon={Icon} />} />
               <Route path="/programs/new" element={<ProgramDetail showToast={showToast} Icon={Icon} />} />
               <Route path="/programs/:id/edit" element={<ProgramDetail showToast={showToast} Icon={Icon} />} />
               <Route path="/programs/:id" element={<ProgramView showToast={showToast} Icon={Icon} />} />
-              <Route path="/lectures"   element={<Lectures   user={user} lectures={lectures} reload={loadLectures} showToast={showToast} onGoToAttendance={goToAttendance} />} />
-              <Route path="/attendance" element={<Attendance members={members} reloadMembers={loadMembers} lectures={lectures} showToast={showToast} />} />
+              <Route path="/cohorts"    element={<Cohorts cohorts={cohorts} reload={loadCohorts} isAdmin={isAdmin} showToast={showToast} Modal={Modal} />} />
+              <Route path="/lectures"   element={<Lectures   cohorts={cohorts} user={user} lectures={lectures} reload={loadLectures} showToast={showToast} onGoToAttendance={goToAttendance} />} />
+              <Route path="/attendance" element={<Attendance members={members} cohorts={cohorts} reloadMembers={async () => { await Promise.all([loadMembers(), loadCohorts()]) }} lectures={lectures} showToast={showToast} />} />
               <Route path="/trips"      element={<Trips trips={trips} reload={loadTrips} showToast={showToast} />} />
               <Route path="/trips/:id/reservations" element={<TripReservations showToast={showToast} Modal={Modal} Icon={Icon} />} />
               <Route path="/trips/:id/day-attendance" element={<TripDayAttendance showToast={showToast} Modal={Modal} Icon={Icon} />} />
@@ -519,9 +526,19 @@ function guessImportMapping(headers) {
   return mapping
 }
 
-function Members({ members, reload, showToast }) {
+function Members({ members, cohorts, reload, showToast }) {
   const navigate = useNavigate()
-  const emptyForm = { name: '', phone: '', address: '', church: '', confession_father: '', birth_date: '', batch: '' }
+  const [params, setParams] = useSearchParams()
+  const cohortFilter = { cohort_id: params.get('cohort') ?? '', cohort_year: params.get('year') ?? '' }
+  const setCohortFilter = ({ cohort_id, cohort_year }) => {
+    const next = {}
+    if (cohort_id) next.cohort = cohort_id
+    if (cohort_year) next.year = cohort_year
+    setParams(next, { replace: true })
+  }
+  const [importCohort, setImportCohort] = useState(() => ({ ...cohortFilter }))
+  const [mapColumns, setMapColumns] = useState(false)
+  const emptyForm = { name: '', phone: '', address: '', church: '', confession_father: '', birth_date: '', batch: '', cohort_id: '', cohort_year: '1' }
   const [form, setForm]             = useState(emptyForm)
   const setField                    = (k) => (e) => setForm((p) => ({ ...p, [k]: e.target.value }))
   const [search, setSearch]         = useState('')
@@ -551,23 +568,26 @@ function Members({ members, reload, showToast }) {
       const bd            = m.birth_date ?? ''
       const matchBdFrom   = !birthDateFrom || bd >= birthDateFrom
       const matchBdTo     = !birthDateTo   || bd <= birthDateTo
-      return matchSearch && matchBatch && matchAbsence && matchBdFrom && matchBdTo
+      const matchCohort   = (!cohortFilter.cohort_id || String(m.cohort_id) === cohortFilter.cohort_id)
+        && (!cohortFilter.cohort_year || String(m.cohort_year) === cohortFilter.cohort_year)
+      return matchCohort && matchSearch && matchBatch && matchAbsence && matchBdFrom && matchBdTo
     })
-  }, [members, search, batchFilter, absenceFilter, birthDateFrom, birthDateTo])
+  }, [members, search, batchFilter, absenceFilter, birthDateFrom, birthDateTo, cohortFilter.cohort_id, cohortFilter.cohort_year])
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / MEMBERS_PAGE_SIZE))
   const safePage   = Math.min(page, totalPages)
   const paginated  = filtered.slice((safePage - 1) * MEMBERS_PAGE_SIZE, safePage * MEMBERS_PAGE_SIZE)
 
-  useEffect(() => { setPage(1) }, [search, batchFilter, absenceFilter, birthDateFrom, birthDateTo])
+  useEffect(() => { setPage(1) }, [search, batchFilter, absenceFilter, birthDateFrom, birthDateTo, cohortFilter.cohort_id, cohortFilter.cohort_year])
 
   const hasFilters = !!(batchFilter || absenceFilter || birthDateFrom || birthDateTo)
 
   const exportCSV = () => {
-    const cols = ['الاسم', 'الموبايل', 'الدفعة', 'الكنيسة', 'أب الاعتراف', 'العنوان', 'تاريخ الميلاد', 'حضر', 'غاب']
+    const cols = ['الاسم', 'الموبايل', 'دفعة الإعداد', 'دفعة التخرج', 'الكنيسة', 'أب الاعتراف', 'العنوان', 'تاريخ الميلاد', 'حضر', 'غاب']
     const rows = filtered.map((m) => [
       m.name,
       m.phone ?? '',
+      cohortLabel(cohorts, m),
       m.batch ?? '',
       m.church ?? '',
       m.confession_father ?? '',
@@ -589,7 +609,7 @@ function Members({ members, reload, showToast }) {
     URL.revokeObjectURL(url)
   }
 
-  const openAdd  = () => { setForm(emptyForm); setEditingMember(null); setShowModal(true) }
+  const openAdd  = () => { setForm({ ...emptyForm, cohort_id: cohortFilter.cohort_id, cohort_year: cohortFilter.cohort_year || '1' }); setEditingMember(null); setShowModal(true) }
   const openEdit = (m) => {
     setForm({
       name:              m.name ?? '',
@@ -599,6 +619,8 @@ function Members({ members, reload, showToast }) {
       confession_father: m.confession_father ?? '',
       birth_date:        m.birth_date ?? '',
       batch:             m.batch ?? '',
+      cohort_id:         String(m.cohort_id ?? ''),
+      cohort_year:       String(m.cohort_year ?? ''),
     })
     setEditingMember(m)
     setShowModal(true)
@@ -608,7 +630,10 @@ function Members({ members, reload, showToast }) {
     e.preventDefault()
     setLoading(true)
     try {
-      const payload = Object.fromEntries(Object.entries(form).filter(([, v]) => v !== ''))
+      // Editing sends every field, so that clearing one (the phone, say) is saved.
+      const payload = editingMember
+        ? { ...form, cohort_id: form.cohort_id || null, cohort_year: form.cohort_year || null }
+        : Object.fromEntries(Object.entries(form).filter(([, v]) => v !== ''))
       if (editingMember) {
         await api.put(`/members/${editingMember.id}`, payload)
         showToast('تم تعديل بيانات المخدوم ✓')
@@ -640,7 +665,7 @@ function Members({ members, reload, showToast }) {
 
   const downloadTemplate = () => {
     const rows = [
-      // Headers — name & phone required, rest optional
+      // Headers — only the name is required
       ['الاسم', 'الموبايل', 'الدفعة', 'الكنيسة', 'العنوان', 'أب الاعتراف', 'تاريخ الميلاد'],
       // Row with all fields filled
       ['يوسف سمير', '01012345678', '2024', 'كنيسة مارجرجس', 'مصر الجديدة', 'القس بولس', '2000-05-14'],
@@ -667,17 +692,24 @@ function Members({ members, reload, showToast }) {
     setMapping(guessImportMapping(nextHeaders))
   }
 
-  const submitImport = async () => {
+  const submitImport = async (namesOnly) => {
     if (!importFile) return
+    if (!importCohort.cohort_id || !importCohort.cohort_year) {
+      showToast('اختار الدفعة والسنة الأول', 'error')
+      return
+    }
     setLoading(true)
     setImportResult(null)
     try {
       const fd = new FormData()
       fd.append('file', importFile)
-      fd.append('mapping[name]', mapping.name)
-      if (mapping.phone) fd.append('mapping[phone]', mapping.phone)
-      const optionals = ['batch', 'church', 'address', 'confession_father', 'birth_date']
-      optionals.forEach((k) => { if (mapping[k]) fd.append(`mapping[${k}]`, mapping[k]) })
+      fd.append('cohort_id', importCohort.cohort_id)
+      fd.append('cohort_year', importCohort.cohort_year)
+      if (!namesOnly) {
+        fd.append('mapping[name]', mapping.name)
+        const optionals = ['phone', 'batch', 'church', 'address', 'confession_father', 'birth_date']
+        optionals.forEach((k) => { if (mapping[k]) fd.append(`mapping[${k}]`, mapping[k]) })
+      }
       const { data } = await api.post('/import/members', fd)
       setImportResult({
         imported: data.imported ?? 0,
@@ -730,18 +762,17 @@ function Members({ members, reload, showToast }) {
               </div>
               <div>
                 <label className="mb-1 block text-xs font-medium text-slate-500">
-                  رقم الموبايل <span className="text-red-500">*</span>
+                  رقم الموبايل <span className="text-slate-400">(اختياري)</span>
                 </label>
                 <input
                   className="w-full rounded-xl border border-slate-200 p-2.5 text-sm focus:border-gold-400 focus:outline-none focus:ring-2 focus:ring-gold-100"
                   placeholder="01xxxxxxxxx"
                   value={form.phone}
                   onChange={setField('phone')}
-                  required
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs font-medium text-slate-500">الدفعة</label>
+                <label className="mb-1 block text-xs font-medium text-slate-500">دفعة التخرج</label>
                 <input
                   className="w-full rounded-xl border border-slate-200 p-2.5 text-sm focus:border-gold-400 focus:outline-none focus:ring-2 focus:ring-gold-100"
                   placeholder="مثال: 2024"
@@ -749,6 +780,13 @@ function Members({ members, reload, showToast }) {
                   onChange={setField('batch')}
                 />
               </div>
+            </div>
+            <div>
+              <p className="mb-1 text-xs font-medium text-slate-500">
+                دفعة الإعداد والسنة {!editingMember && <span className="text-red-500">*</span>}
+              </p>
+              <CohortSelect cohorts={cohorts} value={form} onChange={setForm} required={!editingMember} />
+              {cohorts.length === 0 && <p className="mt-1 text-xs text-amber-600">أضف دفعة الأول من صفحة الدفعات</p>}
             </div>
             {/* Divider */}
             <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 pt-1">بيانات إضافية (اختياري)</p>
@@ -868,6 +906,8 @@ function Members({ members, reload, showToast }) {
         </div>
       </div>
 
+      <CohortSelect cohorts={cohorts} value={cohortFilter} onChange={setCohortFilter} emptyLabel="كل الدفعات" />
+
       {/* Filters Panel */}
       {showFilters && (
         <div className="rounded-2xl border border-slate-100 bg-white p-4 shadow-sm">
@@ -884,12 +924,12 @@ function Members({ members, reload, showToast }) {
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
-              <label className="mb-1 block text-xs font-medium text-slate-500">الدفعة</label>
+              <label className="mb-1 block text-xs font-medium text-slate-500">دفعة التخرج</label>
               <input
                 value={batchFilter}
                 onChange={(e) => setBatchFilter(e.target.value)}
                 className="w-full rounded-xl border border-slate-200 p-2.5 text-sm focus:border-gold-400 focus:outline-none focus:ring-2 focus:ring-gold-100"
-                placeholder="اسم أو رقم الدفعة"
+                placeholder="سنة التخرج"
               />
             </div>
             <div>
@@ -946,22 +986,35 @@ function Members({ members, reload, showToast }) {
             </button>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
+            <div className="sm:col-span-2">
+              <p className="mb-1 text-xs font-medium text-slate-500">المخدومين دول في دفعة إيه؟ <span className="text-red-500">*</span></p>
+              <CohortSelect cohorts={cohorts} value={importCohort} onChange={setImportCohort} />
+            </div>
             <div className="sm:col-span-2 flex items-center gap-2">
               <input
                 type="file"
                 accept=".xlsx,.xls"
-                onChange={(e) => { setImportFile(e.target.files?.[0] ?? null); setHeaders([]) }}
+                onChange={(e) => { setImportFile(e.target.files?.[0] ?? null); setHeaders([]); setMapColumns(false) }}
                 className="flex-1 rounded-xl border border-slate-200 p-2.5 text-sm text-slate-600 file:ml-2 file:rounded-lg file:border-0 file:bg-church-50 file:px-3 file:py-1 file:text-xs file:font-bold file:text-church-800"
               />
+            </div>
+            <div className="sm:col-span-2 space-y-2">
               <button
-                onClick={previewImport}
-                disabled={!importFile}
-                className="shrink-0 rounded-xl bg-slate-700 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-40"
+                onClick={() => submitImport(true)}
+                disabled={!importFile || loading}
+                className="w-full rounded-xl bg-emerald-600 p-2.5 text-sm font-bold text-white disabled:opacity-40"
               >
-                قراءة الأعمدة
+                {loading ? 'جاري الاستيراد...' : 'استيراد الأسماء'}
+              </button>
+              <button
+                onClick={() => { setMapColumns(true); previewImport() }}
+                disabled={!importFile}
+                className="w-full text-xs font-bold text-slate-500 disabled:opacity-40"
+              >
+                الشيت فيه أعمدة تانية (موبايل، عنوان…)؟ اقرأ الأعمدة
               </button>
             </div>
-            {headers.length > 0 && (
+            {mapColumns && headers.length > 0 && (
               <>
                 <div>
                   <label className="mb-1 block text-xs font-medium text-slate-500">عمود الاسم <span className="text-red-500">*</span></label>
@@ -1000,7 +1053,7 @@ function Members({ members, reload, showToast }) {
                 ))}
                 <div className="sm:col-span-2">
                   <button
-                    onClick={submitImport}
+                    onClick={() => submitImport(false)}
                     disabled={!mapping.name || loading}
                     className="w-full rounded-xl bg-emerald-600 p-2.5 text-sm font-bold text-white disabled:opacity-40"
                   >
@@ -1219,7 +1272,7 @@ function Members({ members, reload, showToast }) {
 }
 
 // ─── Member Profile ───────────────────────────────────────────────────────────
-function MemberProfile() {
+function MemberProfile({ cohorts }) {
   const { id } = useParams()
   const navigate = useNavigate()
   const [month, setMonth] = useState('')
@@ -1267,7 +1320,8 @@ function MemberProfile() {
     { label: 'الكنيسة', value: member.church },
     { label: 'أب الاعتراف', value: member.confession_father },
     { label: 'تاريخ الميلاد', value: member.birth_date },
-    { label: 'الدفعة', value: member.batch },
+    { label: 'دفعة الإعداد', value: cohortLabel(cohorts, member) },
+    { label: 'دفعة التخرج', value: member.batch },
   ].filter((r) => r.value)
 
   return (
@@ -1288,7 +1342,7 @@ function MemberProfile() {
           <div>
             <h1 className="text-xl font-bold">{member.name}</h1>
             <p className="mt-1 font-mono text-sm text-gold-100">{member.phone}</p>
-            {member.batch && <span className="mt-2 inline-block rounded-full bg-white/20 px-3 py-0.5 text-xs">دفعة {member.batch}</span>}
+            {member.batch && <span className="mt-2 inline-block rounded-full bg-white/20 px-3 py-0.5 text-xs">تخرج {member.batch}</span>}
           </div>
         </div>
       </div>
@@ -1416,13 +1470,14 @@ function MemberProfile() {
 }
 
 // ─── Lectures ─────────────────────────────────────────────────────────────────
-function Lectures({ user, lectures, reload, showToast, onGoToAttendance }) {
+function Lectures({ cohorts, user, lectures, reload, showToast, onGoToAttendance }) {
   const [showAddModal, setShowAddModal]   = useState(false)
   const [editingLecture, setEditingLecture] = useState(null) // {id, title, date}
   const [deletingId, setDeletingId]       = useState(null)
   const [title, setTitle]                 = useState('')
   const [date, setDate]                   = useState('')
   const [servantId, setServantId]         = useState('')
+  const [group, setGroup]                 = useState({ cohort_id: '', cohort_year: '' })
   const [servants, setServants]           = useState([])
   const [loading, setLoading]             = useState(false)
 
@@ -1438,19 +1493,19 @@ function Lectures({ user, lectures, reload, showToast, onGoToAttendance }) {
     }).catch(() => {})
   }, [user])
 
-  const openAdd = () => { setTitle(''); setDate(''); setShowAddModal(true) }
-  const openEdit = (l) => { setTitle(l.title); setDate(l.date); setEditingLecture(l) }
+  const openAdd = () => { setTitle(''); setDate(''); setGroup({ cohort_id: '', cohort_year: '' }); setShowAddModal(true) }
+  const openEdit = (l) => { setTitle(l.title); setDate(l.date); setGroup({ cohort_id: String(l.cohort_id ?? ''), cohort_year: String(l.cohort_year ?? '') }); setEditingLecture(l) }
 
   const handleSubmit = async (e) => {
     e.preventDefault()
     setLoading(true)
     try {
       if (editingLecture) {
-        await api.put(`/lectures/${editingLecture.id}`, { title, date, servant_id: Number(servantId) })
+        await api.put(`/lectures/${editingLecture.id}`, { title, date, servant_id: Number(servantId), ...group })
         setEditingLecture(null)
         showToast('تم تعديل المحاضرة ✓')
       } else {
-        await api.post('/lectures', { title, date, servant_id: Number(servantId) })
+        await api.post('/lectures', { title, date, servant_id: Number(servantId), ...group })
         setShowAddModal(false)
         showToast('تم إنشاء المحاضرة بنجاح ✓')
       }
@@ -1504,6 +1559,10 @@ function Lectures({ user, lectures, reload, showToast, onGoToAttendance }) {
                 onChange={(e) => setDate(e.target.value)}
                 required
               />
+            </div>
+            <div>
+              <p className="mb-1.5 text-xs font-medium text-slate-500">الدفعة والسنة <span className="text-red-500">*</span></p>
+              <CohortSelect cohorts={cohorts} value={group} onChange={setGroup} required />
             </div>
             {servants.length > 0 && user?.type !== 'servant' && (
               <div>
@@ -1602,7 +1661,7 @@ function Lectures({ user, lectures, reload, showToast, onGoToAttendance }) {
                   </div>
                   <div className="flex-1 min-w-0">
                     <p className="font-medium text-slate-800 truncate">{l.title}</p>
-                    <p className="text-xs text-slate-400">{l.date}</p>
+                    <p className="text-xs text-slate-400">{l.date}{l.cohort_id ? ` · ${cohortLabel(cohorts, l)}` : ''}</p>
                   </div>
                   <span className="flex shrink-0 items-center gap-1 rounded-lg bg-church-50 px-2.5 py-1 text-xs font-medium text-church-800 hover:bg-gold-100 transition-colors">
                     {Icon.clipboard('w-3.5 h-3.5')}
@@ -1637,14 +1696,21 @@ function Lectures({ user, lectures, reload, showToast, onGoToAttendance }) {
 }
 
 // ─── Attendance ───────────────────────────────────────────────────────────────
-function Attendance({ members, reloadMembers, lectures, showToast }) {
+function Attendance({ members, cohorts, reloadMembers, lectures, showToast }) {
   const [searchParams] = useSearchParams()
   const [selectedLectureId, setSelectedLectureId] = useState(() => searchParams.get('lecture') ?? '')
   const [selected, setSelected]         = useState(new Set())
+  const [recordedIds, setRecordedIds]   = useState(new Set())
   const [loadingAttendance, setLoadingAttendance] = useState(false)
   const [search, setSearch]             = useState('')
   const [loading, setLoading]           = useState(false)
   const quickEmptyForm = { name: '', phone: '', address: '', church: '', confession_father: '', birth_date: '', batch: '' }
+  const [quickGroup, setQuickGroup]       = useState({ cohort_id: '', cohort_year: '' })
+  // Follows the chosen lecture until the servant picks something else.
+  const group = {
+    cohort_id: quickGroup.cohort_id || String(lectures.find((l) => String(l.id) === String(selectedLectureId))?.cohort_id ?? ''),
+    cohort_year: quickGroup.cohort_year || String(lectures.find((l) => String(l.id) === String(selectedLectureId))?.cohort_year ?? ''),
+  }
   const [quickForm, setQuickForm]         = useState(quickEmptyForm)
   const [showQuickDetails, setShowQuickDetails] = useState(false)
   const [quickLoading, setQuickLoading] = useState(false)
@@ -1652,7 +1718,7 @@ function Attendance({ members, reloadMembers, lectures, showToast }) {
 
   // Load existing attendance whenever the selected lecture changes
   useEffect(() => {
-    if (!selectedLectureId) { setSelected(new Set()); return }
+    if (!selectedLectureId) { setSelected(new Set()); setRecordedIds(new Set()); return }
     setLoadingAttendance(true)
     api.get('/attendance', { params: { lecture_id: selectedLectureId } })
       .then(({ data }) => {
@@ -1660,14 +1726,24 @@ function Attendance({ members, reloadMembers, lectures, showToast }) {
           .filter((r) => r.status === 'present')
           .map((r) => r.member_id)
         setSelected(new Set(presentIds))
+        setRecordedIds(new Set(data.data.map((r) => r.member_id)))
       })
-      .catch(() => setSelected(new Set()))
+      .catch(() => { setSelected(new Set()); setRecordedIds(new Set()) })
       .finally(() => setLoadingAttendance(false))
   }, [selectedLectureId])
 
+  const selectedLecture = lectures.find((l) => String(l.id) === String(selectedLectureId))
+
+  // The sheet is the lecture's cohort year, plus anyone already recorded for it.
+  const roster = useMemo(() => {
+    if (!selectedLecture?.cohort_id) return members
+    return members.filter((m) => recordedIds.has(m.id)
+      || (m.cohort_id === selectedLecture.cohort_id && m.cohort_year === selectedLecture.cohort_year))
+  }, [members, selectedLecture, recordedIds])
+
   const filtered = useMemo(
-    () => members.filter((m) => matchesMemberSearch(m, search)),
-    [members, search],
+    () => roster.filter((m) => matchesMemberSearch(m, search)),
+    [roster, search],
   )
 
   const toggle = (id) =>
@@ -1697,14 +1773,14 @@ function Attendance({ members, reloadMembers, lectures, showToast }) {
     e.preventDefault()
     setQuickLoading(true)
     try {
-      const payload = Object.fromEntries(Object.entries(quickForm).filter(([, v]) => v !== ''))
+      const payload = Object.fromEntries(Object.entries({ ...quickForm, ...group }).filter(([, v]) => v !== ''))
       await api.post('/members', payload)
       setQuickForm(quickEmptyForm)
       setShowQuickDetails(false)
       await reloadMembers()
       showToast('تم إضافة المخدوم ✓')
     } catch {
-      showToast('حدث خطأ، تأكد من الاسم والموبايل', 'error')
+      showToast('حدث خطأ، تأكد من الاسم والدفعة', 'error')
     } finally {
       setQuickLoading(false)
     }
@@ -1725,14 +1801,13 @@ function Attendance({ members, reloadMembers, lectures, showToast }) {
     }
   }
 
-  const selectedLecture = lectures.find((l) => String(l.id) === String(selectedLectureId))
   const isPast = selectedLecture
     ? selectedLecture.date < new Date().toISOString().slice(0, 10)
     : false
 
   const presentCount = selected.size
-  const absentCount  = Math.max(members.length - presentCount, 0)
-  const total        = members.length
+  const absentCount  = Math.max(roster.length - presentCount, 0)
+  const total        = roster.length
   const rate         = total > 0 ? Math.round((presentCount / total) * 100) : 0
 
   return (
@@ -1747,10 +1822,11 @@ function Attendance({ members, reloadMembers, lectures, showToast }) {
             onClick={() => setShowQuickDetails((v) => !v)}
             className="text-xs font-bold text-church-800 hover:text-church-900"
           >
-            {showQuickDetails ? 'إخفاء البيانات الإضافية' : '+ بيانات إضافية (عنوان، دفعة، …)'}
+            {showQuickDetails ? 'إخفاء البيانات الإضافية' : '+ بيانات إضافية (عنوان، دفعة التخرج، …)'}
           </button>
         </div>
         <form onSubmit={addQuickMember} className="space-y-3">
+          <CohortSelect cohorts={cohorts} value={group} onChange={setQuickGroup} required />
           <div className="flex flex-col gap-2 sm:flex-row">
             <input
               value={quickForm.name}
@@ -1762,9 +1838,8 @@ function Attendance({ members, reloadMembers, lectures, showToast }) {
             <input
               value={quickForm.phone}
               onChange={setQuickField('phone')}
-              required
               className="flex-1 rounded-xl border border-slate-200 p-2.5 text-sm focus:border-gold-400 focus:outline-none focus:ring-2 focus:ring-gold-100"
-              placeholder="الموبايل *"
+              placeholder="الموبايل (اختياري)"
               dir="ltr"
             />
             <button
@@ -1784,7 +1859,7 @@ function Attendance({ members, reloadMembers, lectures, showToast }) {
                   value={quickForm.batch}
                   onChange={setQuickField('batch')}
                   className="rounded-xl border border-slate-200 bg-white p-2.5 text-sm"
-                  placeholder="الدفعة"
+                  placeholder="دفعة التخرج"
                 />
                 <input
                   type="date"
