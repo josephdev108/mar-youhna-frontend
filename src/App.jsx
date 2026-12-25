@@ -260,8 +260,8 @@ export default function App() {
     if (isAdmin) loadServants()
   }, [isAdmin, loadServants])
 
-  const goToAttendance = useCallback((lectureId) => {
-    navigate(`/attendance?lecture=${lectureId}`)
+  const goToAttendance = useCallback((lectureId, edit = false) => {
+    navigate(`/attendance?lecture=${lectureId}${edit ? '&edit=1' : ''}`)
   }, [navigate])
 
   const handleLogout = () => {
@@ -443,7 +443,7 @@ export default function App() {
               <Route path="/programs/:id/edit" element={<ProgramDetail showToast={showToast} Icon={Icon} />} />
               <Route path="/programs/:id" element={<ProgramView showToast={showToast} Icon={Icon} />} />
               <Route path="/lectures"   element={<Lectures   user={user} lectures={lectures} reload={loadLectures} showToast={showToast} onGoToAttendance={goToAttendance} />} />
-              <Route path="/attendance" element={<Attendance members={members} reloadMembers={loadMembers} lectures={lectures} showToast={showToast} />} />
+              <Route path="/attendance" element={<Attendance members={members} reloadMembers={loadMembers} lectures={lectures} reloadLectures={loadLectures} showToast={showToast} />} />
               <Route path="/trips"      element={<Trips trips={trips} reload={loadTrips} showToast={showToast} />} />
               <Route path="/trips/:id/reservations" element={<TripReservations showToast={showToast} Modal={Modal} Icon={Icon} />} />
               <Route path="/trips/:id/day-attendance" element={<TripDayAttendance showToast={showToast} Modal={Modal} Icon={Icon} />} />
@@ -1588,7 +1588,9 @@ function Lectures({ user, lectures, reload, showToast, onGoToAttendance }) {
           </div>
         ) : (
           <div className="divide-y divide-slate-50">
-            {lectures.map((l) => (
+            {lectures.map((l) => {
+              const isSaved = (l.present_count ?? 0) + (l.absent_count ?? 0) > 0
+              return (
               <div key={l.id} className="flex items-center gap-2 px-4 py-3.5 transition-colors hover:bg-slate-50">
                 {/* Clickable main area → attendance */}
                 <button
@@ -1600,14 +1602,26 @@ function Lectures({ user, lectures, reload, showToast, onGoToAttendance }) {
                     {Icon.book('w-5 h-5')}
                   </div>
                   <div className="flex-1 min-w-0">
-                    <p className="font-medium text-slate-800 truncate">{l.title}</p>
+                    <p className="font-medium text-slate-800 break-words">{l.title}</p>
                     <p className="text-xs text-slate-400">{l.date}</p>
                   </div>
-                  <span className="flex shrink-0 items-center gap-1 rounded-lg bg-church-50 px-2.5 py-1 text-xs font-medium text-church-800 hover:bg-gold-100 transition-colors">
-                    {Icon.clipboard('w-3.5 h-3.5')}
-                    <span>الحضور</span>
-                  </span>
+                  {!isSaved && (
+                    <span className="flex shrink-0 items-center gap-1 rounded-lg bg-church-50 px-2.5 py-1 text-xs font-medium text-church-800 hover:bg-gold-100 transition-colors">
+                      {Icon.clipboard('w-3.5 h-3.5')}
+                      <span>الحضور</span>
+                    </span>
+                  )}
                 </button>
+
+                {isSaved && (
+                  <button
+                    onClick={() => onGoToAttendance(l.id, true)}
+                    className="flex shrink-0 items-center gap-1 rounded-lg bg-church-800 px-2.5 py-2 text-xs font-bold text-white transition-colors hover:bg-church-900"
+                  >
+                    {Icon.clipboard('w-3.5 h-3.5')}
+                    <span>تعديل الحضور</span>
+                  </button>
+                )}
 
                 {/* Edit */}
                 <button
@@ -1627,7 +1641,8 @@ function Lectures({ user, lectures, reload, showToast, onGoToAttendance }) {
                   {Icon.trash('w-4 h-4')}
                 </button>
               </div>
-            ))}
+              )
+            })}
           </div>
         )}
       </div>
@@ -1636,11 +1651,15 @@ function Lectures({ user, lectures, reload, showToast, onGoToAttendance }) {
 }
 
 // ─── Attendance ───────────────────────────────────────────────────────────────
-function Attendance({ members, reloadMembers, lectures, showToast }) {
+function Attendance({ members, reloadMembers, lectures, reloadLectures, showToast }) {
   const [searchParams] = useSearchParams()
   const [selectedLectureId, setSelectedLectureId] = useState(() => searchParams.get('lecture') ?? '')
   const [selected, setSelected]         = useState(new Set())
   const [loadingAttendance, setLoadingAttendance] = useState(false)
+  // The lecture whose saved attendance is loaded; saving is blocked until it matches.
+  const [loadedLectureId, setLoadedLectureId] = useState('')
+  const [isSaved, setIsSaved]           = useState(false)
+  const [editLectureId, setEditLectureId] = useState(() => (searchParams.get('edit') ? searchParams.get('lecture') : ''))
   const [search, setSearch]             = useState('')
   const [loading, setLoading]           = useState(false)
   const quickEmptyForm = { name: '', phone: '', address: '', church: '', confession_father: '', birth_date: '', batch: '' }
@@ -1651,18 +1670,28 @@ function Attendance({ members, reloadMembers, lectures, showToast }) {
 
   // Load existing attendance whenever the selected lecture changes
   useEffect(() => {
-    if (!selectedLectureId) { setSelected(new Set()); return }
+    let cancelled = false
+    setSelected(new Set())
+    setIsSaved(false)
+    setLoadedLectureId('')
+    if (!selectedLectureId) { setLoadingAttendance(false); return }
     setLoadingAttendance(true)
     api.get('/attendance', { params: { lecture_id: selectedLectureId } })
       .then(({ data }) => {
+        if (cancelled) return
         const presentIds = data.data
           .filter((r) => r.status === 'present')
           .map((r) => r.member_id)
         setSelected(new Set(presentIds))
+        setIsSaved(data.data.length > 0)
+        setLoadedLectureId(selectedLectureId)
       })
-      .catch(() => setSelected(new Set()))
-      .finally(() => setLoadingAttendance(false))
-  }, [selectedLectureId])
+      .catch(() => {
+        if (!cancelled) showToast('فشل تحميل الحضور، اعمل تحديث للصفحة', 'error')
+      })
+      .finally(() => { if (!cancelled) setLoadingAttendance(false) })
+    return () => { cancelled = true }
+  }, [selectedLectureId, showToast])
 
   const filtered = useMemo(
     () => members.filter((m) => matchesMemberSearch(m, search)),
@@ -1684,7 +1713,9 @@ function Attendance({ members, reloadMembers, lectures, showToast }) {
         lecture_id: Number(selectedLectureId),
         present_member_ids: [...selected],
       })
+      setIsSaved(true)
       showToast('تم حفظ الحضور بنجاح ✓')
+      reloadLectures().catch(() => {})
     } catch {
       showToast('حدث خطأ أثناء الحفظ', 'error')
     } finally {
@@ -1728,6 +1759,10 @@ function Attendance({ members, reloadMembers, lectures, showToast }) {
   const isPast = selectedLecture
     ? selectedLecture.date < new Date().toISOString().slice(0, 10)
     : false
+  const isEditing = String(editLectureId) === String(selectedLectureId) && isSaved
+  const isLocked  = isPast && !isEditing
+  const isReady   = !!selectedLectureId && loadedLectureId === selectedLectureId
+  const canUnlock = isLocked && isSaved
 
   const presentCount = selected.size
   const absentCount  = Math.max(members.length - presentCount, 0)
@@ -1900,10 +1935,10 @@ function Attendance({ members, reloadMembers, lectures, showToast }) {
 
           {/* Save button */}
           <button
-            onClick={handleSave}
-            disabled={loading || !selectedLectureId || isPast}
+            onClick={canUnlock ? () => setEditLectureId(selectedLectureId) : handleSave}
+            disabled={loading || !isReady || (isLocked && !canUnlock)}
             className={`flex w-full items-center justify-center gap-2.5 rounded-xl py-3.5 text-sm font-bold transition-all ${
-              isPast
+              isLocked && !canUnlock
                 ? 'cursor-not-allowed bg-slate-100 text-slate-400'
                 : 'bg-church-800 text-white shadow-md shadow-church-200 hover:bg-church-900 hover:shadow-lg hover:shadow-church-200 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50'
             }`}
@@ -1913,7 +1948,12 @@ function Attendance({ members, reloadMembers, lectures, showToast }) {
                 <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />
                 <span>جاري الحفظ...</span>
               </>
-            ) : isPast ? (
+            ) : canUnlock ? (
+              <>
+                {Icon.pencil('w-4 h-4')}
+                <span>تعديل الحضور</span>
+              </>
+            ) : isLocked ? (
               <>
                 <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12H9m12 0a9 9 0 11-18 0 9 9 0 0118 0z" />
@@ -1923,7 +1963,7 @@ function Attendance({ members, reloadMembers, lectures, showToast }) {
             ) : (
               <>
                 {Icon.check('w-4 h-4')}
-                <span>حفظ الحضور</span>
+                <span>{isEditing ? 'حفظ التعديل' : 'حفظ الحضور'}</span>
               </>
             )}
           </button>
@@ -1975,12 +2015,12 @@ function Attendance({ members, reloadMembers, lectures, showToast }) {
           </div>
         </div>
 
-        {isPast && (
+        {isLocked && (
           <div className="flex items-center gap-2 bg-amber-50 px-5 py-3 text-sm text-amber-700 border-b border-amber-100">
             <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
             </svg>
-            <span>محاضرة سابقة — عرض فقط، لا يمكن تعديل الحضور</span>
+            <span>{isSaved ? 'محاضرة سابقة — اضغط «تعديل الحضور» عشان تغيّر فيه' : 'محاضرة سابقة — عرض فقط، لا يمكن تعديل الحضور'}</span>
           </div>
         )}
 
@@ -1995,10 +2035,10 @@ function Attendance({ members, reloadMembers, lectures, showToast }) {
               return (
                 <button
                   key={m.id}
-                  onClick={() => !isPast && toggle(m.id)}
-                  disabled={isPast}
+                  onClick={() => toggle(m.id)}
+                  disabled={isLocked || !isReady && !!selectedLectureId}
                   className={`flex w-full items-center justify-between px-5 py-3.5 text-right transition-colors ${
-                    isPast ? 'cursor-default opacity-80' : on ? 'bg-emerald-50' : 'hover:bg-slate-50'
+                    isLocked ? 'cursor-default opacity-80' : on ? 'bg-emerald-50' : 'hover:bg-slate-50'
                   }`}
                 >
                   <div className="flex items-center gap-3">
